@@ -125,7 +125,7 @@ def energy(s, t, eps2, m):
     return ke + pe
 
 
-def jit_energy(s, t, eps2, m):
+def jax_energy(s, t, eps2, m):
     """
     Same as the energy function, but using jax device primitives and jit
     compilation.
