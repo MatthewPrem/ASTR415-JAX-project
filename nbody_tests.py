@@ -74,7 +74,7 @@ print(
    f"{test(False, nbody.bullfrog, s, m, plot_name='Bullfrog_numpy')}"
 )
 print(
-    f"Verlet numpy test time: "
+    f"Verlet JIT test time: "
     f"{test(True, nbody.jax_verlet, s, m, plot_name='Verlet_jax_JIT', backend='cpu')}"
 )
 
