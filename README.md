@@ -36,5 +36,24 @@ the correct Nvidia drivers installed!
 To use Google TPUs, run `pip install -U "jax[tpu]"`
 
 For the Non-Uniform Fast Fourier Transform demonstration, please refer to the
-Google Colab notebook at the following link:
-Make sure you select "TPU" in the resources dropdown menu!
+Google Colab notebooks at the following links, if you have ANY access issues, 
+please send the access request and email lmoreau@terpmail.umd.edu
+Standard version, no JIT compilation: 
+https://colab.research.google.com/drive/16X6gFVvqfNl3tpHuMith4U9iToxoCw97?usp=sharing
+JAX implementation, JIT compilation: 
+https://colab.research.google.com/drive/1w18Z4OGmtb47f4mY7USLrRDbdFjD2Rt0?usp=sharing
+
+Instructions for running:
+1) Connect to a runtime: Due to time constraints, there is not a vmap 
+implementation (which could provide additional acceleration). I would suggest
+sticking to the default CPU runtime, but if you are curious about exploring
+different options, you can go to the runtime selection in the top right corner.
+
+2) To save files, uncomment the lines in the script including the "files.download" 
+command. Otherwise, these stay commented out so that the script does not 
+automatically download files to your machine.
+
+3) There is a speed comparison between JAX in JIT and "eager" mode, displaying 
+the speedup due to compilation over not doing so. This is not a fully genuine
+speedup however, as numpy has some speedup over a JAX eager implementation. 
+This comparison would be a prudent and valuable extension
