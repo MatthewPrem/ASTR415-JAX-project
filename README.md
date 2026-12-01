@@ -29,7 +29,6 @@ program runs without errors, then installation was successful.
 time it takes to run an N-body simulation with 200 objects for 1000 time
 steps, and the energy difference between using a standard Verlet integration
 scheme and the Bullfrog integration scheme.
-10) Run `python3 nobdy_video` to create a video of the system.
 
 Alternative installations:
 To use an Nvidia GPU, run `pip install -U "jax[cuda13]"`. Make sure you have
