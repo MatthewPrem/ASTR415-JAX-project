@@ -80,42 +80,21 @@ def jax_gravity(s, t, eps2, m):
 
 
     """
-    N = len(m)
-    pos = s[0::2].reshape(N, 3)  # extract positions
-    vel = s[1::2]                # extract velocities
-    
-    # Vectorized pairwise separation: shape (N, N, 3)
-    rs = pos[:, jnp.newaxis, :] - pos[jnp.newaxis, :, :]
-    
-    # Pairwise squared distances: shape (N, N)
-    r2 = jnp.sum(rs**2, axis=-1) + eps2
-    
-    # Acceleration matrix: shape (N, N, 1)
-    ir3 = -m[jnp.newaxis, :, jnp.newaxis] / (jnp.sqrt(r2) * r2)[:, :, jnp.newaxis]
-    
-    # Sum over all interacting particles to get shape (N, 3)
-    acc = jnp.sum(ir3 * rs, axis=1)
-    
-    # Interleave velocities and accelerations into (6*N,)
-    d = jnp.empty(6 * N)
-    d = d.at[0::2].set(vel)
-    d = d.at[1::2].set(acc.flatten())
-    return d
 
-    # N = len(m)
-    # pos = s[0::2].reshape(N, 3)  # extract positions as vectors
-    # acc = jnp.zeros_like(pos)
-    # for i in range(N):
-    #     rs = pos[i] - pos
-    #     r2 = (rs**2).sum(axis=1) + eps2
-    #     ir3 = -m / (jnp.sqrt(r2) * r2)
-    #     acc = acc.at[i].set((ir3[:, jnp.newaxis] * rs).sum(axis=0))
-    # # need to splice everything back into the correct order
-    # # (vx0, ax0, vy0, ay0, vz0, az0, vx1, ax1, ...)...
-    # d = jnp.empty(6 * N)
-    # d = d.at[0::2].set(s[1::2])  # velocity components
-    # d = d.at[1::2].set(acc.flatten())  # acceleration components
-    # return d
+    N = len(m)
+    pos = s[0::2].reshape(N, 3)  # extract positions as vectors
+    acc = jnp.zeros_like(pos)
+    for i in range(N):
+        rs = pos[i] - pos
+        r2 = (rs**2).sum(axis=1) + eps2
+        ir3 = -m / (jnp.sqrt(r2) * r2)
+        acc = acc.at[i].set((ir3[:, jnp.newaxis] * rs).sum(axis=0))
+    # need to splice everything back into the correct order
+    # (vx0, ax0, vy0, ay0, vz0, az0, vx1, ax1, ...)...
+    d = jnp.empty(6 * N)
+    d = d.at[0::2].set(s[1::2])  # velocity components
+    d = d.at[1::2].set(acc.flatten())  # acceleration components
+    return d
 
 
 def energy(s, t, eps2, m):
@@ -135,38 +114,20 @@ def energy(s, t, eps2, m):
     N = len(m)
     pos = s[0::2].reshape(N, 3)
     vel = s[1::2].reshape(N, 3)
-    
-    ke = 0.5 * (m[:, jnp.newaxis] * (vel**2)).sum()
-    
-    # Vectorized pairwise potential energy calculation
-    rs = pos[:, jnp.newaxis, :] - pos[jnp.newaxis, :, :]
-    r2 = jnp.sum(rs**2, axis=-1) + eps2
-    
-    # Avoid dividing by eps2 self-interaction if you prefer, 
-    # but since it's a fixed softening parameter, we can just calculate pairwise 
-    pei = -m[jnp.newaxis, :] / jnp.sqrt(r2)
-    
-    # m[i] * pei.sum() over all particles
-    pe = jnp.sum(m[:, jnp.newaxis] * pei)
+    ke = 0.5 * (m[:, np.newaxis] * (vel**2)).sum()
+    pe = 0.0
+    for i in range(N):
+        rs = pos[i] - pos
+        r2 = (rs**2).sum(axis=1) + eps2
+        pei = -np.divide(
+            m * np.ones_like(r2),
+            np.sqrt(r2),
+            out=np.zeros_like(r2),
+            where=r2 != eps2,
+        )
+        pe += m[i] * pei.sum()
     pe /= 2  # adjust for double counting
     return ke + pe
-    # N = len(m)
-    # pos = s[0::2].reshape(N, 3)
-    # vel = s[1::2].reshape(N, 3)
-    # ke = 0.5 * (m[:, np.newaxis] * (vel**2)).sum()
-    # pe = 0.0
-    # for i in range(N):
-    #     rs = pos[i] - pos
-    #     r2 = (rs**2).sum(axis=1) + eps2
-    #     pei = -np.divide(
-    #         m * np.ones_like(r2),
-    #         np.sqrt(r2),
-    #         out=np.zeros_like(r2),
-    #         where=r2 != eps2,
-    #     )
-    #     pe += m[i] * pei.sum()
-    # pe /= 2  # adjust for double counting
-    # return ke + pe
 
 
 def jax_energy(s, t, eps2, m):
