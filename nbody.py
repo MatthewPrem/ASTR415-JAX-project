@@ -1,6 +1,9 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
+import os
+
+os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
 
 
 def gravity(s, t, eps2, m):
@@ -75,21 +78,44 @@ def jax_gravity(s, t, eps2, m):
         vx, vy, vz: velocity components; ax, ay, az: acceleration components.
         The array has shape (6*N,), where N is the number of particles.
 
+
     """
     N = len(m)
-    pos = s[0::2].reshape(N, 3)  # extract positions as vectors
-    acc = jnp.zeros_like(pos)
-    for i in range(N):
-        rs = pos[i] - pos
-        r2 = (rs**2).sum(axis=1) + eps2
-        ir3 = -m / (jnp.sqrt(r2) * r2)
-        acc[i] = (ir3[:, jnp.newaxis] * rs).sum(axis=0)
-    # need to splice everything back into the correct order
-    # (vx0, ax0, vy0, ay0, vz0, az0, vx1, ax1, ...)...
+    pos = s[0::2].reshape(N, 3)  # extract positions
+    vel = s[1::2]                # extract velocities
+    
+    # Vectorized pairwise separation: shape (N, N, 3)
+    rs = pos[:, jnp.newaxis, :] - pos[jnp.newaxis, :, :]
+    
+    # Pairwise squared distances: shape (N, N)
+    r2 = jnp.sum(rs**2, axis=-1) + eps2
+    
+    # Acceleration matrix: shape (N, N, 1)
+    ir3 = -m[jnp.newaxis, :, jnp.newaxis] / (jnp.sqrt(r2) * r2)[:, :, jnp.newaxis]
+    
+    # Sum over all interacting particles to get shape (N, 3)
+    acc = jnp.sum(ir3 * rs, axis=1)
+    
+    # Interleave velocities and accelerations into (6*N,)
     d = jnp.empty(6 * N)
-    d[0::2] = s[1::2]  # velocity components
-    d[1::2] = acc.flatten()  # acceleration components
+    d = d.at[0::2].set(vel)
+    d = d.at[1::2].set(acc.flatten())
     return d
+
+    # N = len(m)
+    # pos = s[0::2].reshape(N, 3)  # extract positions as vectors
+    # acc = jnp.zeros_like(pos)
+    # for i in range(N):
+    #     rs = pos[i] - pos
+    #     r2 = (rs**2).sum(axis=1) + eps2
+    #     ir3 = -m / (jnp.sqrt(r2) * r2)
+    #     acc = acc.at[i].set((ir3[:, jnp.newaxis] * rs).sum(axis=0))
+    # # need to splice everything back into the correct order
+    # # (vx0, ax0, vy0, ay0, vz0, az0, vx1, ax1, ...)...
+    # d = jnp.empty(6 * N)
+    # d = d.at[0::2].set(s[1::2])  # velocity components
+    # d = d.at[1::2].set(acc.flatten())  # acceleration components
+    # return d
 
 
 def energy(s, t, eps2, m):
@@ -109,20 +135,38 @@ def energy(s, t, eps2, m):
     N = len(m)
     pos = s[0::2].reshape(N, 3)
     vel = s[1::2].reshape(N, 3)
-    ke = 0.5 * (m[:, np.newaxis] * (vel**2)).sum()
-    pe = 0.0
-    for i in range(N):
-        rs = pos[i] - pos
-        r2 = (rs**2).sum(axis=1) + eps2
-        pei = -np.divide(
-            m * np.ones_like(r2),
-            np.sqrt(r2),
-            out=np.zeros_like(r2),
-            where=r2 != eps2,
-        )
-        pe += m[i] * pei.sum()
+    
+    ke = 0.5 * (m[:, jnp.newaxis] * (vel**2)).sum()
+    
+    # Vectorized pairwise potential energy calculation
+    rs = pos[:, jnp.newaxis, :] - pos[jnp.newaxis, :, :]
+    r2 = jnp.sum(rs**2, axis=-1) + eps2
+    
+    # Avoid dividing by eps2 self-interaction if you prefer, 
+    # but since it's a fixed softening parameter, we can just calculate pairwise 
+    pei = -m[jnp.newaxis, :] / jnp.sqrt(r2)
+    
+    # m[i] * pei.sum() over all particles
+    pe = jnp.sum(m[:, jnp.newaxis] * pei)
     pe /= 2  # adjust for double counting
     return ke + pe
+    # N = len(m)
+    # pos = s[0::2].reshape(N, 3)
+    # vel = s[1::2].reshape(N, 3)
+    # ke = 0.5 * (m[:, np.newaxis] * (vel**2)).sum()
+    # pe = 0.0
+    # for i in range(N):
+    #     rs = pos[i] - pos
+    #     r2 = (rs**2).sum(axis=1) + eps2
+    #     pei = -np.divide(
+    #         m * np.ones_like(r2),
+    #         np.sqrt(r2),
+    #         out=np.zeros_like(r2),
+    #         where=r2 != eps2,
+    #     )
+    #     pe += m[i] * pei.sum()
+    # pe /= 2  # adjust for double counting
+    # return ke + pe
 
 
 def jax_energy(s, t, eps2, m):
@@ -149,9 +193,7 @@ def jax_energy(s, t, eps2, m):
         r2 = (rs**2).sum(axis=1) + eps2
         pei = -jnp.divide(
             m * jnp.ones_like(r2),
-            jnp.sqrt(r2),
-            out=jnp.zeros_like(r2),
-            where=r2 != eps2,
+            jnp.sqrt(r2)
         )
         pe += m[i] * pei.sum()
     pe /= 2  # adjust for double counting
@@ -192,6 +234,38 @@ def verlet(s, t, h, deriv, args):
     d[1::2] = velnew
     return d
 
+def jax_verlet(s, t, h, deriv, args):
+    """
+    Verlet/leapfrog integration scheme (symplectic)
+    Note that this function assumes that the velocities are
+    a half time-step ahead of the positions.
+
+    Parameters
+    ----------
+    s : ndarray of floats
+        State vector with ordering x0, vx0, y0, vy0, z0, vz0, x1, vx1, ...
+        x, y, z are position components; vx, vy, vz are velocity components.
+        The array has shape (6*N,), where N is the number of particles.
+    t : float
+        Time (independent variable, not used but passed from integrator).
+    h : float
+        Time step.
+    deriv : function pointer
+        A pointer to a function that calculates the derivatives of each state
+        at the current state and time.
+    *args : tuple
+        A tuple that contians any additional arguments to be passed to
+        the deriv function
+    """
+    pos = s[0::2]
+    vel = s[1::2]
+    posnew = pos + h * vel
+    d = s.at[0::2].set(posnew)  # inefficient
+    k = h * deriv(d, t + h, *args)
+    velnew = vel + k[1::2]
+    d = d.at[1::2].set(velnew)
+    return d
+
 
 def bullfrog(s, D, h, deriv, args):
     """
@@ -225,9 +299,9 @@ def bullfrog(s, D, h, deriv, args):
     )
     beta = 1 - alpha
     inv_D_half = 1 / ((frame + 0.5) * h)
-    d = jnp.copy(s)  # inefficient
+    d = np.copy(s)  # inefficient
 
-    velnew = alpha * vel + beta * inv_D_half * deriv(d, D + h, *args)
+    velnew = alpha * vel + beta * inv_D_half * deriv(d, D + h, *args)[1::2]
     posnew = pos_half + h / 2 * velnew
     d[0::2] = posnew
     k = h * deriv(d, D + h, *args)
