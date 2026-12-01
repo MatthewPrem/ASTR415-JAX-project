@@ -57,3 +57,7 @@ automatically download files to your machine.
 the speedup due to compilation over not doing so. This is not a fully genuine
 speedup however, as numpy has some speedup over a JAX eager implementation. 
 This comparison would be a prudent and valuable extension
+
+4) To see simulation results for the following initial conditions, view the mp4 
+files, with the JAX based implementation denoted with the _jax suffix in the 
+file name.
