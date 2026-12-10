@@ -7,7 +7,6 @@ import numpy as np
 
 import nbody
 
-
 def test(
     useJAX, integrator, s, m, t_max=1, steps=200, backend="cpu", plot_name=""
 ):
@@ -32,7 +31,7 @@ def test(
 
         t_start = perf_counter()
         for i in range(len(ts)):
-            print(i)
+            print(f"{i/len(ts)*100:.2f}% done", end="\r")
             t = ts[i]
             s = integrator(s, t, h, nbody.jax_gravity, args=(0.1, ms))
             energies[i] = nbody.jax_energy(s, t, 0.1, ms)
@@ -81,6 +80,7 @@ print(
     f"Verlet GPU test time: "
     f"{test(True, nbody.jax_verlet, s, m, plot_name='Verlet_jax_GPU', backend='gpu')}"
 )
+
 
 
 
